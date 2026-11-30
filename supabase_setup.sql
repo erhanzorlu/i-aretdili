@@ -1,5 +1,6 @@
 -- ================================================================
 -- TÜRK İŞARET DİLİ (TİD) DEFTERİ - SUPABASE VERİTABANI KURULUMU
+-- YENİ KURS: 1. HAFTA (Kişi ve Soru Zamirleri)
 -- ================================================================
 
 -- 1. TABLOLARI OLUŞTUR
@@ -38,240 +39,253 @@ ALTER TABLE public.words ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_word_progress ENABLE ROW LEVEL SECURITY;
 
 -- 3. GÜVENLİK POLİTİKALARI (POLICIES)
-
--- Categories: Herkes genel kategorileri okur (user_id IS NULL) veya kendi eklediklerini görür
--- Categories: Herkes okuyabilir, üyeler ekleyip güncelleyip silebilir
 DROP POLICY IF EXISTS "Categories Okuma" ON public.categories;
-CREATE POLICY "Categories Okuma" ON public.categories
-    FOR SELECT USING (true);
+CREATE POLICY "Categories Okuma" ON public.categories FOR SELECT USING (true);
 
--- Categories: Herkes okuyabilir, ekleyebilir, güncelleyebilir ve silebilir
 DROP POLICY IF EXISTS "Categories Ekleme" ON public.categories;
-CREATE POLICY "Categories Ekleme" ON public.categories
-    FOR INSERT WITH CHECK (true);
+CREATE POLICY "Categories Ekleme" ON public.categories FOR INSERT WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Categories Güncelleme" ON public.categories;
-CREATE POLICY "Categories Güncelleme" ON public.categories
-    FOR UPDATE USING (true);
+CREATE POLICY "Categories Güncelleme" ON public.categories FOR UPDATE USING (true);
 
 DROP POLICY IF EXISTS "Categories Silme" ON public.categories;
-CREATE POLICY "Categories Silme" ON public.categories
-    FOR DELETE USING (true);
+CREATE POLICY "Categories Silme" ON public.categories FOR DELETE USING (true);
 
--- Words: Herkes okuyabilir, ekleyebilir, güncelleyebilir ve silebilir
 DROP POLICY IF EXISTS "Words Okuma" ON public.words;
-CREATE POLICY "Words Okuma" ON public.words
-    FOR SELECT USING (true);
+CREATE POLICY "Words Okuma" ON public.words FOR SELECT USING (true);
 
 DROP POLICY IF EXISTS "Words Ekleme" ON public.words;
-CREATE POLICY "Words Ekleme" ON public.words
-    FOR INSERT WITH CHECK (true);
+CREATE POLICY "Words Ekleme" ON public.words FOR INSERT WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Words Güncelleme" ON public.words;
-CREATE POLICY "Words Güncelleme" ON public.words
-    FOR UPDATE USING (true);
+CREATE POLICY "Words Güncelleme" ON public.words FOR UPDATE USING (true);
 
 DROP POLICY IF EXISTS "Words Silme" ON public.words;
-CREATE POLICY "Words Silme" ON public.words
-    FOR DELETE USING (true);
+CREATE POLICY "Words Silme" ON public.words FOR DELETE USING (true);
 
--- User Word Progress: Her kullanıcı sadece kendi ilerlemesini görebilir ve güncelleyebilir
 DROP POLICY IF EXISTS "Progress Okuma" ON public.user_word_progress;
-CREATE POLICY "Progress Okuma" ON public.user_word_progress
-    FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Progress Okuma" ON public.user_word_progress FOR SELECT USING (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "Progress Ekleme" ON public.user_word_progress;
-CREATE POLICY "Progress Ekleme" ON public.user_word_progress
-    FOR INSERT WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Progress Ekleme" ON public.user_word_progress FOR INSERT WITH CHECK (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "Progress Güncelleme" ON public.user_word_progress;
-CREATE POLICY "Progress Güncelleme" ON public.user_word_progress
-    FOR UPDATE USING (auth.uid() = user_id);
+CREATE POLICY "Progress Güncelleme" ON public.user_word_progress FOR UPDATE USING (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "Progress Silme" ON public.user_word_progress;
-CREATE POLICY "Progress Silme" ON public.user_word_progress
-    FOR DELETE USING (auth.uid() = user_id);
+CREATE POLICY "Progress Silme" ON public.user_word_progress FOR DELETE USING (auth.uid() = user_id);
 
--- 4. HAZIR 13 KATEGORİYİ EKLE (user_id = NULL -> Genel Kategori)
+-- 4. HAZIR KATEGORİLERİ EKLE (user_id = NULL -> Genel Kategori)
 INSERT INTO public.categories (id, name, color, user_id)
 VALUES
+  ('kisi_ve_soru_zamirleri', 'Kişi ve Soru Zamirleri', '#2563eb', NULL),
+  ('gunluk_terimler', 'Günlük Terimler', '#0891b2', NULL),
+  ('ozel_gunler', 'Özel Günler', '#9333ea', NULL),
   ('aile', 'Aile', '#be185d', NULL),
-  ('akrabalar', 'Akrabalar', '#8b5cf6', NULL),
-  ('cevre', 'Çevre & İlişkiler', '#059669', NULL),
-  ('zaman', 'Zaman Kavramları', '#2563eb', NULL),
+  ('akraba', 'Akraba', '#8b5cf6', NULL),
+  ('cevre', 'Çevre', '#059669', NULL),
+  ('zaman_kavramlari', 'Zaman Kavramları', '#0ea5e9', NULL),
   ('gunler', 'Günler', '#475569', NULL),
   ('aylar', 'Aylar', '#0284c7', NULL),
-  ('mevsimler', 'Mevsimler', '#ca8a04', NULL),
-  ('gunluk_terimler', 'Günlük Terimler', '#0891b2', NULL),
-  ('fiiller', 'Önemli Fiiller', '#dc2626', NULL),
-  ('ozel_gunler', 'Özel Günler', '#9333ea', NULL),
-  ('tanisma', 'Tanışma & Selam', '#10b981', NULL),
-  ('sayilar', 'Sayılar', '#7c3aed', NULL),
-  ('diger', 'Genel', '#64748b', NULL)
+  ('mevsimler', 'Mevsimler', '#ca8a04', NULL)
 ON CONFLICT (id) DO UPDATE SET 
   name = EXCLUDED.name, 
   color = EXCLUDED.color;
 
--- 5. HAZIR 157 KELİMEYİ EKLE (user_id = NULL -> Genel Kelime)
+-- 5. HAZIR 90 KELİMEYİ EKLE (1. ve 2. Hafta)
 INSERT INTO public.words (id, word, category, week, yt_url, notes, user_id)
 VALUES
-  ('w-101', 'Anne', 'aile', 1, '', '', NULL),
-  ('w-102', 'Baba', 'aile', 1, '', '', NULL),
-  ('w-103', 'Kardeş', 'aile', 1, '', '', NULL),
-  ('w-104', 'Kız', 'aile', 1, '', '', NULL),
-  ('w-105', 'Erkek', 'aile', 1, '', '', NULL),
-  ('w-106', 'Adam', 'aile', 1, '', '', NULL),
-  ('w-107', 'Kız kardeş', 'aile', 1, '', '', NULL),
-  ('w-108', 'Erkek kardeş', 'aile', 1, '', '', NULL),
-  ('w-109', 'Abla', 'aile', 1, '', '', NULL),
-  ('w-110', 'Abi', 'aile', 1, '', '', NULL),
-  ('w-111', 'Bebek', 'aile', 1, '', '', NULL),
-  ('w-112', 'Çocuk', 'aile', 1, '', '', NULL),
-  ('w-113', 'Dede', 'akrabalar', 1, '', '', NULL),
-  ('w-114', 'Nine', 'akrabalar', 1, '', '', NULL),
-  ('w-115', 'Amca', 'akrabalar', 1, '', '', NULL),
-  ('w-116', 'Hala', 'akrabalar', 1, '', '', NULL),
-  ('w-117', 'Dayı', 'akrabalar', 1, '', '', NULL),
-  ('w-118', 'Teyze', 'akrabalar', 1, '', '', NULL),
-  ('w-119', 'Yenge', 'akrabalar', 1, '', '', NULL),
-  ('w-120', 'Enişte', 'akrabalar', 1, '', '', NULL),
-  ('w-121', 'Bacanak', 'akrabalar', 1, '', '', NULL),
-  ('w-122', 'Elti', 'akrabalar', 1, '', '', NULL),
-  ('w-123', 'Görümce', 'akrabalar', 1, '', '', NULL),
-  ('w-124', 'Kayınvalide', 'akrabalar', 1, '', '', NULL),
-  ('w-125', 'Kayınpeder', 'akrabalar', 1, '', '', NULL),
-  ('w-126', 'Gelin', 'akrabalar', 1, '', '', NULL),
-  ('w-127', 'Damat', 'akrabalar', 1, '', '', NULL),
-  ('w-128', 'Torun', 'akrabalar', 1, '', '', NULL),
-  ('w-129', 'Kuzen', 'akrabalar', 1, '', '', NULL),
-  ('w-130', 'Yeğen', 'akrabalar', 1, '', '', NULL),
-  ('w-131', 'Öz', 'akrabalar', 1, '', '', NULL),
-  ('w-132', 'Üvey', 'akrabalar', 1, '', '', NULL),
-  ('w-133', 'Süt kardeş', 'akrabalar', 1, '', '', NULL),
-  ('w-134', 'Arkadaş', 'cevre', 1, '', '', NULL),
-  ('w-135', 'Dost', 'cevre', 1, '', '', NULL),
-  ('w-136', 'Komşu', 'cevre', 1, '', '', NULL),
-  ('w-137', 'Misafir', 'cevre', 1, '', '', NULL),
-  ('w-138', 'Bekar', 'cevre', 1, '', '', NULL),
-  ('w-139', 'Sevgili', 'cevre', 1, '', '', NULL),
-  ('w-140', 'Sözlü', 'cevre', 1, '', '', NULL),
-  ('w-141', 'Nişanlı', 'cevre', 1, '', '', NULL),
-  ('w-142', 'Evli - Eş', 'cevre', 1, '', '', NULL),
-  ('w-143', 'Nikah', 'cevre', 1, '', '', NULL),
-  ('w-144', 'Resmi Nikah', 'cevre', 1, '', '', NULL),
-  ('w-145', 'Kına gecesi', 'cevre', 1, '', '', NULL),
-  ('w-146', 'Düğün', 'cevre', 1, '', '', NULL),
-  ('w-147', 'Boşanmak', 'cevre', 1, '', '', NULL),
-  ('w-148', 'Memleket', 'cevre', 1, '', '', NULL),
-  ('w-149', 'Millet', 'cevre', 1, '', '', NULL),
-  ('w-150', 'Sünnet', 'cevre', 1, '', '', NULL),
-  ('w-151', 'Sünnet Düğünü', 'cevre', 1, '', '', NULL),
-  ('w-152', 'Beraber', 'cevre', 1, '', '', NULL),
-  ('w-1', 'Tarih', 'zaman', 2, '', '', NULL),
-  ('w-2', 'Takvim', 'zaman', 2, '', '', NULL),
-  ('w-3', 'Sabah', 'zaman', 2, '', '', NULL),
-  ('w-4', 'Öğlen', 'zaman', 2, '', '', NULL),
-  ('w-5', 'İkindi', 'zaman', 2, '', '', NULL),
-  ('w-6', 'Akşam', 'zaman', 2, '', '', NULL),
-  ('w-7', 'Gece', 'zaman', 2, '', '', NULL),
-  ('w-8', 'Gündüz', 'zaman', 2, '', '', NULL),
-  ('w-9', 'Gün', 'zaman', 2, '', '', NULL),
-  ('w-10', 'Bugün', 'zaman', 2, '', '', NULL),
-  ('w-11', 'Dün', 'zaman', 2, '', '', NULL),
-  ('w-12', 'Yarın', 'zaman', 2, '', '', NULL),
-  ('w-13', 'Hergün', 'zaman', 2, '', '', NULL),
-  ('w-14', 'Günlük', 'zaman', 2, '', '', NULL),
-  ('w-15', 'Hafta', 'zaman', 2, '', '', NULL),
-  ('w-16', 'Hafta İçi', 'zaman', 2, '', '', NULL),
-  ('w-17', 'Hafta Sonu', 'zaman', 2, '', '', NULL),
-  ('w-18', 'Erken', 'zaman', 2, '', '', NULL),
-  ('w-19', 'Geç', 'zaman', 2, '', '', NULL),
-  ('w-20', 'Önce', 'zaman', 2, '', '', NULL),
-  ('w-21', 'Sonra', 'zaman', 2, '', '', NULL),
-  ('w-22', 'Saat', 'zaman', 2, '', '', NULL),
-  ('w-23', 'Saniye', 'zaman', 2, '', '', NULL),
-  ('w-24', 'Dakika', 'zaman', 2, '', '', NULL),
-  ('w-25', 'Ay', 'zaman', 2, '', '', NULL),
-  ('w-26', 'Yıl - Sene', 'zaman', 2, '', '', NULL),
-  ('w-27', 'Hemen - Aniden', 'zaman', 2, '', '', NULL),
-  ('w-28', 'Pazartesi', 'gunler', 2, '', '', NULL),
-  ('w-29', 'Salı', 'gunler', 2, '', '', NULL),
-  ('w-30', 'Çarşamba', 'gunler', 2, '', '', NULL),
-  ('w-31', 'Perşembe', 'gunler', 2, '', '', NULL),
-  ('w-32', 'Cuma', 'gunler', 2, '', '', NULL),
-  ('w-33', 'Cumartesi', 'gunler', 2, '', '', NULL),
-  ('w-34', 'Pazar', 'gunler', 2, '', '', NULL),
-  ('w-35', 'Ocak', 'aylar', 2, '', '', NULL),
-  ('w-36', 'Şubat', 'aylar', 2, '', '', NULL),
-  ('w-37', 'Mart', 'aylar', 2, '', '', NULL),
-  ('w-38', 'Nisan', 'aylar', 2, '', '', NULL),
-  ('w-39', 'Mayıs', 'aylar', 2, '', '', NULL),
-  ('w-40', 'Haziran', 'aylar', 2, '', '', NULL),
-  ('w-41', 'Temmuz', 'aylar', 2, '', '', NULL),
-  ('w-42', 'Ağustos', 'aylar', 2, '', '', NULL),
-  ('w-43', 'Eylül', 'aylar', 2, '', '', NULL),
-  ('w-44', 'Ekim', 'aylar', 2, '', '', NULL),
-  ('w-45', 'Kasım', 'aylar', 2, '', '', NULL),
-  ('w-46', 'Aralık', 'aylar', 2, '', '', NULL),
-  ('w-47', 'İlkbahar', 'mevsimler', 2, '', '', NULL),
-  ('w-48', 'Yaz', 'mevsimler', 2, '', '', NULL),
-  ('w-49', 'Sonbahar', 'mevsimler', 2, '', '', NULL),
-  ('w-50', 'Kış', 'mevsimler', 2, '', '', NULL),
-  ('w-301', 'Tebrik ederim', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-302', 'Kutlu olsun', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-303', 'Hayırlı olsun', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-304', 'Gözün aydın', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-305', 'Hoş geldin', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-306', 'Hoş bulduk', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-307', 'Afiyet olsun', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-308', 'Sağol', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-309', 'Teşekkür ederim', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-310', 'Sağlık olsun', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-311', 'Eline sağlık', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-312', 'Başın sağolsun', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-313', 'Günaydın', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-314', 'Geçmiş olsun', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-315', 'Allah korusun', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-316', 'Allah''a emanet ol', 'gunluk_terimler', 3, 'https://isaretce.com/wp-content/uploads/2017/03/allaha-emanet-ol.gif', 'İşaretçe TİD Hareketli GIF', NULL),
-  ('w-317', 'Allah razı olsun', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-318', 'Allah rızası için', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-319', 'Lütfen', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-320', 'Rica ederim', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-321', 'Özür dilerim', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-322', 'Memnun oldum', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-323', 'Başarılar dilerim', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-324', 'Kusura bakma', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-325', 'Önemli değil', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-326', 'İyi günler', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-327', 'İyi akşamlar', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-328', 'İyi geceler', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-329', 'İyi uykular', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-330', 'İyi yolculuklar', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-331', 'İyi çalışmalar', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-332', 'İyi bayramlar', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-333', 'Kolay gelsin', 'gunluk_terimler', 3, '', '', NULL),
-  ('w-334', 'Var - Yok', 'fiiller', 3, '', '', NULL),
-  ('w-335', 'Evet - Hayır', 'fiiller', 3, '', '', NULL),
-  ('w-336', 'İstemek - İstememek', 'fiiller', 3, '', '', NULL),
-  ('w-337', 'Olur - Olmaz', 'fiiller', 3, '', '', NULL),
-  ('w-338', 'Bilmek - Bilmemek', 'fiiller', 3, '', '', NULL),
-  ('w-339', 'Anlamak', 'fiiller', 3, '', '', NULL),
-  ('w-340', 'Konuşmak', 'fiiller', 3, '', '', NULL),
-  ('w-341', 'Söylemek', 'fiiller', 3, '', '', NULL),
-  ('w-342', 'Bakmak', 'fiiller', 3, '', '', NULL),
-  ('w-343', 'Görmek', 'fiiller', 3, '', '', NULL),
-  ('w-344', 'Evlilik Günü', 'ozel_gunler', 3, '', '', NULL),
-  ('w-345', 'Sevgililer Günü', 'ozel_gunler', 3, '', '', NULL),
-  ('w-346', 'Kadınlar Günü', 'ozel_gunler', 3, '', '', NULL),
-  ('w-347', 'Anneler Günü', 'ozel_gunler', 3, '', '', NULL),
-  ('w-348', 'Babalar Günü', 'ozel_gunler', 3, '', '', NULL),
-  ('w-349', 'Doğum Günü', 'ozel_gunler', 3, '', '', NULL),
-  ('w-350', 'Öğretmenler Günü', 'ozel_gunler', 3, '', '', NULL),
-  ('w-351', 'Yılbaşı', 'ozel_gunler', 3, '', '', NULL),
-  ('w-352', 'Ramazan Bayramı', 'ozel_gunler', 3, '', '', NULL),
-  ('w-353', 'Kurban Bayramı', 'ozel_gunler', 3, '', '', NULL),
-  ('w-354', 'Milli-Resmi Bayramlar', 'ozel_gunler', 3, '', '', NULL),
-  ('w-355', 'Kandil', 'ozel_gunler', 3, '', '', NULL)
+  ('w-101', 'Ben', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-102', 'Sen', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-103', 'O', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-104', 'Biz', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-105', 'Siz', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-106', 'Onlar', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-107', 'Benim', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-108', 'Senin', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-109', 'Onun', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-110', 'Bizim', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-111', 'Sizin', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-112', 'Onların', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-113', 'Ne', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-114', 'Nasıl', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-115', '(Neden) - Niçin - Sebep', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-116', 'Nerede', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-117', 'Ne zaman', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-118', 'Kim', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-119', 'Kaç (Adet, miktar)', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-120', 'Hangi', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-121', 'Kadar', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-122', 'Ne kadar', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-123', 'Çok - Daha', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-124', 'Güzel - İyi - (Nasılsın)', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-125', 'Var - Yok', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-126', 'Anlamak', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-127', 'Anlamamak', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-128', 'İstemek - İstememek', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-129', 'Bilmek - Bilmemek', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-130', 'Olur - Olmaz', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-131', 'Evet - Hayır', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-132', 'Yardım', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-133', 'İşaret dili', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-134', 'İşitme engelli', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-135', 'Yapmak', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-136', 'Etmek', 'kisi_ve_soru_zamirleri', 1, '', '', NULL),
+  ('w-201', 'Hoş geldin', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-202', 'Hoş bulduk', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-203', 'Günaydın', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-204', 'Geçmiş olsun', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-205', 'Hayırlı olsun', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-206', 'Hayır olsun', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-207', 'Gözün aydın', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-208', 'Hayırlı işler', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-209', 'Sağol', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-210', 'Teşekkür ederim', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-211', 'Afiyet olsun', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-212', 'Sağlık olsun', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-213', 'Yardım istemek', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-214', 'Kafaya takmak', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-215', 'Eline sağlık', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-216', 'Başın sağolsun', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-217', 'Özür dilerim', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-218', 'Lütfen - Rica', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-219', 'Allah razı olsun', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-220', 'Allah rızası için', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-221', 'Allah''a emanet ol', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-222', 'Allah korusun', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-223', 'Allah versin', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-224', 'İyi günler', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-225', 'Başarılar', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-226', 'Dikkat et', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-227', 'Önemli değil', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-228', 'İyi akşamlar', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-229', 'İyi geceler', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-230', 'İyi uykular', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-231', 'İyi yolculuklar', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-232', 'İyi çalışmalar', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-233', 'İyi dersler', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-234', 'İyi tatiller', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-235', 'İyi eğlenceler', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-236', 'Nasılsın', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-237', 'Kendine iyi bak', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-238', 'Görüşürüz', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-239', 'Kolay gelsin', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-240', 'Kutlu olsun', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-241', 'Tebrik ederim', 'gunluk_terimler', 2, '', '', NULL),
+  ('w-242', 'Anneler günü', 'ozel_gunler', 2, '', '', NULL),
+  ('w-243', 'Babalar günü', 'ozel_gunler', 2, '', '', NULL),
+  ('w-244', 'Kadınlar günü', 'ozel_gunler', 2, '', '', NULL),
+  ('w-245', 'Sevgililer günü', 'ozel_gunler', 2, '', '', NULL),
+  ('w-246', 'Doğum günü', 'ozel_gunler', 2, '', '', NULL),
+  ('w-247', 'Öğretmenler günü', 'ozel_gunler', 2, '', '', NULL),
+  ('w-248', 'Evlilik günü', 'ozel_gunler', 2, '', '', NULL),
+  ('w-249', 'Yılbaşı', 'ozel_gunler', 2, '', '', NULL),
+  ('w-250', 'Ramazan bayramı', 'ozel_gunler', 2, '', '', NULL),
+  ('w-251', 'Kurban bayramı', 'ozel_gunler', 2, '', '', NULL),
+  ('w-252', 'Milli bayram', 'ozel_gunler', 2, '', '', NULL),
+  ('w-253', 'Resmi bayram', 'ozel_gunler', 2, '', '', NULL),
+  ('w-254', 'Dini bayram', 'ozel_gunler', 2, '', '', NULL),
+  ('w-301', 'Anne', 'aile', 3, '', '', NULL),
+  ('w-302', 'Baba', 'aile', 3, '', '', NULL),
+  ('w-303', 'Kız', 'aile', 3, '', '', NULL),
+  ('w-304', 'Erkek', 'aile', 3, '', '', NULL),
+  ('w-305', 'Kardeş', 'aile', 3, '', '', NULL),
+  ('w-306', 'Kız kardeş', 'aile', 3, '', '', NULL),
+  ('w-307', 'Erkek kardeş', 'aile', 3, '', '', NULL),
+  ('w-308', 'Bebek', 'aile', 3, '', '', NULL),
+  ('w-309', 'Çocuk', 'aile', 3, '', '', NULL),
+  ('w-310', 'Abla', 'aile', 3, '', '', NULL),
+  ('w-311', 'Abi', 'aile', 3, '', '', NULL),
+  ('w-312', 'Adam', 'aile', 3, '', '', NULL),
+  ('w-313', 'Dede (Yaşlı)', 'akraba', 3, '', '', NULL),
+  ('w-314', 'Nine', 'akraba', 3, '', '', NULL),
+  ('w-315', 'Gelin', 'akraba', 3, '', '', NULL),
+  ('w-316', 'Damat', 'akraba', 3, '', '', NULL),
+  ('w-317', 'Amca', 'akraba', 3, '', '', NULL),
+  ('w-318', 'Hala', 'akraba', 3, '', '', NULL),
+  ('w-319', 'Dayı', 'akraba', 3, '', '', NULL),
+  ('w-320', 'Teyze', 'akraba', 3, '', '', NULL),
+  ('w-321', 'Enişte', 'akraba', 3, '', '', NULL),
+  ('w-322', 'Bacanak', 'akraba', 3, '', '', NULL),
+  ('w-323', 'Görümce', 'akraba', 3, '', '', NULL),
+  ('w-324', 'Yenge', 'akraba', 3, '', '', NULL),
+  ('w-325', 'Kayınvalide', 'akraba', 3, '', '', NULL),
+  ('w-326', 'Kayınpeder', 'akraba', 3, '', '', NULL),
+  ('w-327', 'Kuzen', 'akraba', 3, '', '', NULL),
+  ('w-328', 'Yeğen', 'akraba', 3, '', '', NULL),
+  ('w-329', 'Torun', 'akraba', 3, '', '', NULL),
+  ('w-330', 'Elti', 'akraba', 3, '', '', NULL),
+  ('w-331', 'Komşu (Ev)', 'cevre', 3, '', '', NULL),
+  ('w-332', 'Arkadaş', 'cevre', 3, '', '', NULL),
+  ('w-333', 'Dost', 'cevre', 3, '', '', NULL),
+  ('w-334', 'Millet', 'cevre', 3, '', '', NULL),
+  ('w-335', 'Memleket', 'cevre', 3, '', '', NULL),
+  ('w-336', 'Sözlü', 'cevre', 3, '', '', NULL),
+  ('w-337', 'Nişanlı', 'cevre', 3, '', '', NULL),
+  ('w-338', 'Evli - Eş', 'cevre', 3, '', '', NULL),
+  ('w-339', 'Kına gecesi', 'cevre', 3, '', '', NULL),
+  ('w-340', 'Düğün', 'cevre', 3, '', '', NULL),
+  ('w-341', 'Nikah', 'cevre', 3, '', '', NULL),
+  ('w-342', 'Süt kardeş', 'cevre', 3, '', '', NULL),
+  ('w-343', 'Bekar', 'cevre', 3, '', '', NULL),
+  ('w-344', 'Boşanmak', 'cevre', 3, '', '', NULL),
+  ('w-345', 'Sünnet düğünü', 'cevre', 3, '', '', NULL),
+  ('w-346', 'Sevgili', 'cevre', 3, '', '', NULL),
+  ('w-347', 'Beraber', 'cevre', 3, '', '', NULL),
+  ('w-348', 'Öz', 'cevre', 3, '', '', NULL),
+  ('w-349', 'Üvey', 'cevre', 3, '', '', NULL),
+  ('w-350', 'Misafir', 'cevre', 3, '', '', NULL),
+  ('w-401', 'Gün', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-402', 'Bugün', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-403', 'Dün', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-404', 'Yarın', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-405', 'Her gün', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-406', 'Hafta', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-407', 'Hafta içi', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-408', 'Hafta sonu', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-409', 'Erken', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-410', 'Geç', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-411', 'Önce', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-412', 'Sonra', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-413', 'Saat (Bulmak)', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-414', 'Saniye', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-415', 'Dakika', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-416', 'Zaman', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-417', 'Ay', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-418', 'Yıl - Sene', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-419', 'Hemen - Şimdi', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-420', 'Tarih', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-421', 'Takvim', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-422', 'Sabah', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-423', 'Öğlen', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-424', 'Akşam', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-425', 'Gece', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-426', 'Gündüz', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-427', 'İkindi', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-428', 'Günlük', 'zaman_kavramlari', 4, '', '', NULL),
+  ('w-429', 'Pazartesi', 'gunler', 4, '', '', NULL),
+  ('w-430', 'Salı', 'gunler', 4, '', '', NULL),
+  ('w-431', 'Çarşamba', 'gunler', 4, '', '', NULL),
+  ('w-432', 'Perşembe', 'gunler', 4, '', '', NULL),
+  ('w-433', 'Cuma', 'gunler', 4, '', '', NULL),
+  ('w-434', 'Cumartesi', 'gunler', 4, '', '', NULL),
+  ('w-435', 'Pazar', 'gunler', 4, '', '', NULL),
+  ('w-436', 'Ocak', 'aylar', 4, '', '', NULL),
+  ('w-437', 'Şubat', 'aylar', 4, '', '', NULL),
+  ('w-438', 'Mart', 'aylar', 4, '', '', NULL),
+  ('w-439', 'Nisan', 'aylar', 4, '', '', NULL),
+  ('w-440', 'Mayıs', 'aylar', 4, '', '', NULL),
+  ('w-441', 'Haziran', 'aylar', 4, '', '', NULL),
+  ('w-442', 'Temmuz', 'aylar', 4, '', '', NULL),
+  ('w-443', 'Ağustos', 'aylar', 4, '', '', NULL),
+  ('w-444', 'Eylül', 'aylar', 4, '', '', NULL),
+  ('w-445', 'Ekim', 'aylar', 4, '', '', NULL),
+  ('w-446', 'Kasım', 'aylar', 4, '', '', NULL),
+  ('w-447', 'Aralık', 'aylar', 4, '', '', NULL),
+  ('w-448', 'İlkbahar', 'mevsimler', 4, '', '', NULL),
+  ('w-449', 'Yaz', 'mevsimler', 4, '', '', NULL),
+  ('w-450', 'Sonbahar', 'mevsimler', 4, '', '', NULL),
+  ('w-451', 'Kış', 'mevsimler', 4, '', '', NULL)
 ON CONFLICT (id) DO UPDATE SET 
   word = EXCLUDED.word, 
   category = EXCLUDED.category, 

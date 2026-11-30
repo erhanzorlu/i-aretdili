@@ -23,3 +23,7 @@ pnpm-debug.log*
 Thumbs.db
 .vscode/
 .idea/
+
+# Local Sign Language Videos (Never push large video files to Git)
+public/videos/*
+!public/videos/.gitkeep

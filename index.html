@@ -50,6 +50,12 @@
               <svg id="icon-theme-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
               </svg>
+            </button>
+            <!-- Video Kesit Stüdyosu Butonu -->
+            <button id="btn-open-clip-studio" class="btn-clip-studio-header" title="Local Videodan Toplu Kelime Kesiti Çıkar" aria-label="Video Kesit Stüdyosu">
+              <span>✂️</span>
+              <span class="clip-studio-label">Kesit Stüdyosu</span>
+            </button>
             <!-- Hızlı Ekle Butonu (+) -->
             <button id="btn-header-add" class="header-action-btn primary-add" title="Yeni Kayıt Ekle (+)" aria-label="Yeni Kayıt Ekle">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -405,12 +411,13 @@
                   <div class="gif-progress-fill" id="gif-progress-fill"></div>
                 </div>
 
-                <!-- GIF Ekranı (GIF Asla Kapanmaz) -->
+                <!-- GIF / Local Video Ekranı (Asla Kapanmaz) -->
                 <div class="gif-screen-wrapper">
                   <img id="gif-slide-img" src="" alt="İşaret Dili Hareketi GIF" referrerpolicy="no-referrer">
+                  <video id="gif-slide-video" playsinline muted style="display: none;"></video>
                   <div id="gif-screen-fallback" class="gif-screen-fallback" style="display: none;">
                     <span style="font-size: 32px;">🤟</span>
-                    <p style="font-size: 13px; color: var(--text-muted); margin-top: 6px;">GIF yüklenemedi</p>
+                    <p style="font-size: 13px; color: var(--text-muted); margin-top: 6px;">Medya yüklenemedi</p>
                   </div>
                 </div>
 
@@ -492,6 +499,19 @@
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
               allowfullscreen></iframe>
             <img id="media-image" src="" alt="İşaret Dili Görseli/GIF" referrerpolicy="no-referrer">
+            <video id="local-video-player" playsinline muted controls style="display: none;"></video>
+          </div>
+
+          <!-- Local Video Kesit Hız & Döngü Kontrolleri -->
+          <div id="local-video-controls" class="local-video-controls" style="display: none;">
+            <span class="local-clip-badge" id="local-clip-range-badge">✂️ Döngü</span>
+            <div class="local-video-speed-group">
+              <button type="button" class="btn-speed-pill" data-speed="0.5">0.5x</button>
+              <button type="button" class="btn-speed-pill" data-speed="0.75">0.75x</button>
+              <button type="button" class="btn-speed-pill active" data-speed="1">1x</button>
+              <button type="button" class="btn-speed-pill" id="btn-local-video-mute" title="Sesi Aç / Kapat">🔇</button>
+              <button type="button" class="btn-speed-pill" id="btn-local-video-replay" title="Kesiti Başa Sar">↺</button>
+            </div>
           </div>
 
           <!-- Canlı Ayna (Video/GIF'in Altında Ayrı Bağımsız Bölme - GIF Asla Kapanmaz) -->
@@ -566,6 +586,7 @@
           <!-- Medya Ekranı (GIF / Video) -->
           <div class="flow-media-screen" id="flow-media-screen">
             <img id="flow-media-img" src="" alt="Kelime İşareti GIF" referrerpolicy="no-referrer">
+            <video id="flow-media-video" playsinline muted style="display: none;"></video>
             <iframe id="flow-media-iframe" src="" title="Video" allowfullscreen></iframe>
             <div id="flow-media-fallback" class="flow-media-fallback">
               <span class="fallback-icon">🤟</span>
@@ -839,6 +860,114 @@
           <div class="modal-actions">
             <button type="button" class="btn-cancel" id="btn-close-profile">Kapat</button>
             <button type="button" class="btn-danger" id="btn-logout">Çıkış Yap</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== TOPLU VİDEO KESİT STÜDYOSU MODALI ==================== -->
+      <div id="clip-studio-modal" class="modal-overlay">
+        <div class="modal-card clip-studio-card">
+          <div class="modal-header">
+            <div>
+              <span class="sheet-badge">Local Video Aracı • 0 MB Supabase Kotası</span>
+              <h3 class="modal-title">✂️ Toplu Video Kesit Stüdyosu</h3>
+            </div>
+            <button class="close-modal-btn" id="close-clip-studio">&times;</button>
+          </div>
+
+          <!-- Video Seçici Üst Bar -->
+          <div class="studio-topbar">
+            <select id="studio-video-select" aria-label="Local Video Seç">
+              <option value="">Video yükleniyor...</option>
+            </select>
+            <button type="button" class="btn-studio-mini primary" id="btn-studio-refresh-videos" title="public/videos klasörünü yeniden tara">
+              🔄 Klasörü Yenile
+            </button>
+            <div class="studio-folder-hint" id="studio-folder-hint">
+              MP4/MOV/WEBM videolarını proje içindeki <code>public/videos/</code> klasörüne atıp <b>Klasörü Yenile</b>'ye bas. Supabase'e sadece saniye bilgisi gider.
+            </div>
+          </div>
+
+          <div class="studio-body-grid">
+            <!-- SOL: Video Oynatıcı & İşaretleme -->
+            <div class="studio-player-col">
+              <div class="studio-video-box">
+                <video id="studio-video-player" controls playsinline style="display: none;"></video>
+                <div id="studio-video-empty" class="studio-video-empty">
+                  <div style="font-size: 28px; margin-bottom: 6px;">🎬</div>
+                  <div>Yukarıdan bir local video seç veya <b>public/videos/</b> klasörüne video atıp yenile.</div>
+                </div>
+              </div>
+
+              <!-- Süre & Hızlı İleri/Geri -->
+              <div class="studio-scrub-bar">
+                <span class="studio-time-readout" id="studio-time-readout">00:00.0 / 00:00.0</span>
+                <div class="studio-scrub-btns">
+                  <button type="button" class="btn-studio-mini" data-studio-seek="-2">-2s</button>
+                  <button type="button" class="btn-studio-mini" data-studio-seek="-0.5">-0.5s</button>
+                  <button type="button" class="btn-studio-mini primary" id="btn-studio-play-toggle">▶ / ⏸</button>
+                  <button type="button" class="btn-studio-mini" data-studio-seek="0.5">+0.5s</button>
+                  <button type="button" class="btn-studio-mini" data-studio-seek="2">+2s</button>
+                </div>
+                <div class="studio-scrub-btns">
+                  <button type="button" class="btn-speed-pill" data-studio-speed="0.5">0.5x</button>
+                  <button type="button" class="btn-speed-pill" data-studio-speed="0.75">0.75x</button>
+                  <button type="button" class="btn-speed-pill active" data-studio-speed="1">1x</button>
+                  <button type="button" class="btn-speed-pill" data-studio-speed="1.5">1.5x</button>
+                </div>
+              </div>
+
+              <!-- Başlangıç / Bitiş İşaretçileri -->
+              <div class="studio-markers-box">
+                <div class="studio-marker-item">
+                  <button type="button" class="btn-marker start" id="btn-studio-set-start">[ Başlangıç İşaretle (A)</button>
+                  <input type="number" id="studio-start-input" class="studio-marker-input" step="0.1" min="0" value="0" placeholder="Başlangıç (sn)">
+                </div>
+                <div class="studio-marker-item">
+                  <button type="button" class="btn-marker end" id="btn-studio-set-end">] Bitiş İşaretle (S)</button>
+                  <input type="number" id="studio-end-input" class="studio-marker-input" step="0.1" min="0" value="" placeholder="Bitiş (sn)">
+                </div>
+                <div class="studio-marker-actions">
+                  <button type="button" class="btn-studio-mini" id="btn-studio-preview-range">▶ Aralığı Döngüde Dene (P)</button>
+                  <span class="studio-shortcuts-hint">Kısayol: Space • A/S • ←/→ • P</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- SAĞ: Kelime Eşleştirme & Toplu Kuyruk -->
+            <div class="studio-queue-col">
+              <div class="studio-word-picker">
+                <div class="studio-picker-row">
+                  <select id="studio-cat-filter" aria-label="Kategori Filtresi">
+                    <option value="all">Tüm Kategoriler</option>
+                  </select>
+                </div>
+                <label class="studio-checkbox-label">
+                  <input type="checkbox" id="studio-only-empty" checked>
+                  <span>Sadece videosuz kelimeleri göster (<span id="studio-remaining-count">0</span> kaldı)</span>
+                </label>
+                <input type="text" id="studio-word-search" placeholder="Kelime ara..." autocomplete="off">
+                <select id="studio-word-select" aria-label="Eşleştirilecek Kelime">
+                  <option value="">Kelime seç...</option>
+                </select>
+                <button type="button" class="btn-studio-add-clip" id="btn-studio-add-clip">
+                  + Kesiti Kuyruğa Ekle
+                </button>
+              </div>
+
+              <div class="studio-queue-panel">
+                <div class="studio-queue-header">
+                  <span>Hazırlanan Kesitler (<span id="studio-queue-count">0</span>)</span>
+                  <button type="button" class="btn-studio-mini" id="btn-studio-clear-queue" style="display: none;">Temizle</button>
+                </div>
+                <div id="studio-queue-list" class="studio-queue-list">
+                  <div class="studio-queue-empty">Henüz kesit eklenmedi. Başlangıç–bitiş seçip kelimeyi ekle.</div>
+                </div>
+                <button type="button" class="btn-studio-save-all" id="btn-studio-save-all" disabled>
+                  💾 Hepsini Supabase'e Kaydet (0)
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>

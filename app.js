@@ -5,11 +5,11 @@
 import { initialCategories, initialWords, initialSentences } from './data.js';
 import { supabase } from './supabaseClient.js';
 
-// v5 Anahtarları (1., 2. ve 3. Hafta kelimeleri için)
-const STORAGE_WORDS_KEY = 'tid_words_v5';
-const STORAGE_SENTENCES_KEY = 'tid_sentences_v5';
-const STORAGE_CATEGORIES_KEY = 'tid_categories_v5';
-const STORAGE_GUEST_PROGRESS_KEY = 'tid_guest_progress_v5';
+// v6 Anahtarları (Yeni Kurs - 1. Hafta)
+const STORAGE_WORDS_KEY = 'tid_words_v6';
+const STORAGE_SENTENCES_KEY = 'tid_sentences_v6';
+const STORAGE_CATEGORIES_KEY = 'tid_categories_v6';
+const STORAGE_GUEST_PROGRESS_KEY = 'tid_guest_progress_v6';
 
 let state = {
   categories: [],
@@ -75,10 +75,119 @@ function parseYouTubeUrl(url) {
   return null;
 }
 
+// ==========================================================================
+// Local Video Kesit (Media Fragment #t=start,end) Yardımcıları
+// ==========================================================================
+function parseLocalVideoClip(url) {
+  if (!url || typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+
+  const [basePart, hashPart = ''] = trimmed.split('#');
+  const isLocalOrDirectVideo =
+    basePart.startsWith('/videos/') ||
+    /\.(mp4|webm|mov|m4v|ogg)($|\?)/i.test(basePart);
+
+  if (!isLocalOrDirectVideo) return null;
+
+  let start = 0;
+  let end = null;
+  const tMatch = hashPart.match(/(?:^|&)t=([0-9.]+)(?:,([0-9.]+))?/);
+  if (tMatch) {
+    start = parseFloat(tMatch[1]) || 0;
+    if (tMatch[2] !== undefined && tMatch[2] !== '') {
+      const parsedEnd = parseFloat(tMatch[2]);
+      if (!Number.isNaN(parsedEnd) && parsedEnd > start) {
+        end = parsedEnd;
+      }
+    }
+  }
+
+  return { src: basePart, start, end };
+}
+
+function formatClipTime(sec) {
+  const safe = Math.max(0, Number(sec) || 0);
+  const mins = Math.floor(safe / 60);
+  const rem = safe - mins * 60;
+  const wholeSecs = Math.floor(rem);
+  const tenths = Math.floor((rem - wholeSecs) * 10);
+  return `${String(mins).padStart(2, '0')}:${String(wholeSecs).padStart(2, '0')}.${tenths}`;
+}
+
+function playClipInVideoElement(videoEl, clip, { muted = true, playbackRate = 1 } = {}) {
+  if (!videoEl || !clip) return;
+
+  videoEl._clipData = clip;
+  videoEl.playsInline = true;
+  videoEl.muted = muted;
+  videoEl.playbackRate = playbackRate;
+
+  if (!videoEl._clipListenersBound) {
+    videoEl._clipListenersBound = true;
+    videoEl.addEventListener('loadedmetadata', () => {
+      const activeClip = videoEl._clipData;
+      if (!activeClip) return;
+      try {
+        videoEl.currentTime = activeClip.start || 0;
+      } catch (e) {}
+      videoEl.play().catch(() => {});
+    });
+
+    videoEl.addEventListener('timeupdate', () => {
+      const activeClip = videoEl._clipData;
+      if (!activeClip) return;
+      if (activeClip.end !== null && activeClip.end > activeClip.start && videoEl.currentTime >= activeClip.end) {
+        videoEl.currentTime = activeClip.start;
+        if (videoEl.paused) {
+          videoEl.play().catch(() => {});
+        }
+      }
+    });
+
+    videoEl.addEventListener('ended', () => {
+      const activeClip = videoEl._clipData;
+      if (!activeClip) return;
+      videoEl.currentTime = activeClip.start || 0;
+      videoEl.play().catch(() => {});
+    });
+  }
+
+  const currentAttrSrc = videoEl.getAttribute('data-clip-src');
+  if (currentAttrSrc !== clip.src) {
+    videoEl.setAttribute('data-clip-src', clip.src);
+    videoEl.src = clip.src;
+    videoEl.load();
+  } else {
+    try {
+      videoEl.currentTime = clip.start || 0;
+    } catch (e) {}
+    videoEl.play().catch(() => {});
+  }
+}
+
+function stopClipInVideoElement(videoEl) {
+  if (!videoEl) return;
+  videoEl._clipData = null;
+  try {
+    videoEl.pause();
+  } catch (e) {}
+  videoEl.removeAttribute('src');
+  videoEl.removeAttribute('data-clip-src');
+  try {
+    videoEl.load();
+  } catch (e) {}
+  videoEl.style.display = 'none';
+}
+
 // Eski yerel önbellekleri temizle (Artık doğrudan Supabase veritabanı esas alınır)
 try {
   localStorage.removeItem(STORAGE_CATEGORIES_KEY);
   localStorage.removeItem(STORAGE_WORDS_KEY);
+  localStorage.removeItem('tid_categories_v5');
+  localStorage.removeItem('tid_words_v5');
+  localStorage.removeItem('tid_guest_progress_v5');
+  localStorage.removeItem('tid_sentences_v5');
   localStorage.removeItem('tid_categories_v4');
   localStorage.removeItem('tid_words_v4');
 } catch (e) {}
@@ -251,9 +360,23 @@ async function loadDataFromSupabaseOrLocal() {
     });
   }
 
-  // 5. Cümleler (Yerel Saklama)
+  // 5. Cümleler (Yerel Saklama - bozuk şemalı eski örnek cümleleri temizle)
   const savedSentences = localStorage.getItem(STORAGE_SENTENCES_KEY);
-  state.sentences = savedSentences ? JSON.parse(savedSentences) : initialSentences;
+  let loadedSentences = [];
+  if (savedSentences) {
+    try {
+      const parsed = JSON.parse(savedSentences);
+      if (Array.isArray(parsed)) {
+        loadedSentences = parsed.filter(s => s && typeof s.turkish === 'string' && s.turkish.trim().length > 0);
+        if (loadedSentences.length !== parsed.length) {
+          localStorage.setItem(STORAGE_SENTENCES_KEY, JSON.stringify(loadedSentences));
+        }
+      }
+    } catch (e) {}
+  } else {
+    loadedSentences = initialSentences.filter(s => s && typeof s.turkish === 'string' && s.turkish.trim().length > 0);
+  }
+  state.sentences = loadedSentences;
 
   // Allah'a emanet ol için hareketli GIF garanti bağlantısı
   const emanetWord = state.words.find(w => w.id === 'w-316' || w.word.toLowerCase().includes('emanet'));
@@ -870,6 +993,9 @@ function openVideoBottomSheet(item, type = 'word') {
   const notesEl = document.getElementById('video-sheet-notes');
   const iframeEl = document.getElementById('video-iframe');
   const imgEl = document.getElementById('media-image');
+  const localVideoEl = document.getElementById('local-video-player');
+  const localControlsEl = document.getElementById('local-video-controls');
+  const clipBadgeEl = document.getElementById('local-clip-range-badge');
   const extBtn = document.getElementById('btn-open-youtube-direct');
   const masterBtn = document.getElementById('btn-sheet-toggle-mastered');
 
@@ -890,12 +1016,41 @@ function openVideoBottomSheet(item, type = 'word') {
     renderSentencesList();
   }
 
-  const isImageUrl = item.ytUrl && (
+  const localClip = parseLocalVideoClip(item.ytUrl);
+  const isImageUrl = !localClip && item.ytUrl && (
     item.ytUrl.match(/\.(gif|png|jpe?g|webp)($|\?)/i) ||
     item.ytUrl.includes('isaretce.com')
   );
 
-  if (isImageUrl) {
+  if (localClip && localVideoEl) {
+    if (iframeEl) {
+      iframeEl.src = '';
+      iframeEl.style.display = 'none';
+    }
+    if (imgEl) {
+      imgEl.src = '';
+      imgEl.style.display = 'none';
+    }
+    localVideoEl.style.display = 'block';
+    playClipInVideoElement(localVideoEl, localClip, { muted: true, playbackRate: 1 });
+
+    if (localControlsEl) {
+      localControlsEl.style.display = 'flex';
+      localControlsEl.querySelectorAll('[data-speed]').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-speed') === '1');
+      });
+      const muteBtn = document.getElementById('btn-local-video-mute');
+      if (muteBtn) muteBtn.textContent = '🔇';
+    }
+    if (clipBadgeEl) {
+      clipBadgeEl.textContent = localClip.end !== null
+        ? `✂️ ${formatClipTime(localClip.start)} – ${formatClipTime(localClip.end)}`
+        : '🎬 Local Video (Döngü)';
+    }
+    if (extBtn) extBtn.style.display = 'none';
+  } else if (isImageUrl) {
+    stopClipInVideoElement(localVideoEl);
+    if (localControlsEl) localControlsEl.style.display = 'none';
     if (iframeEl) {
       iframeEl.src = '';
       iframeEl.style.display = 'none';
@@ -910,6 +1065,8 @@ function openVideoBottomSheet(item, type = 'word') {
       extBtn.style.display = 'inline-flex';
     }
   } else {
+    stopClipInVideoElement(localVideoEl);
+    if (localControlsEl) localControlsEl.style.display = 'none';
     if (imgEl) {
       imgEl.src = '';
       imgEl.style.display = 'none';
@@ -958,12 +1115,16 @@ function closeVideoBottomSheet() {
   const overlay = document.getElementById('video-bottom-sheet');
   const iframeEl = document.getElementById('video-iframe');
   const imgEl = document.getElementById('media-image');
+  const localVideoEl = document.getElementById('local-video-player');
+  const localControlsEl = document.getElementById('local-video-controls');
   if (overlay) overlay.classList.remove('active');
   if (iframeEl) iframeEl.src = '';
   if (imgEl) {
     imgEl.src = '';
     imgEl.style.display = 'none';
   }
+  stopClipInVideoElement(localVideoEl);
+  if (localControlsEl) localControlsEl.style.display = 'none';
 }
 
 // ==========================================
@@ -1009,9 +1170,11 @@ function closeSentenceFlowModal() {
   modal?.classList.remove('active');
 
   const imgEl = document.getElementById('flow-media-img');
+  const videoEl = document.getElementById('flow-media-video');
   const iframeEl = document.getElementById('flow-media-iframe');
   if (imgEl) { imgEl.src = ''; imgEl.style.display = 'none'; }
   if (iframeEl) { iframeEl.src = ''; iframeEl.style.display = 'none'; }
+  stopClipInVideoElement(videoEl);
 }
 
 function renderFlowStep() {
@@ -1057,8 +1220,9 @@ function renderFlowStep() {
       : (current.hasMedia ? 'TİD İşareti' : 'Bu kelime için henüz not veya GIF eklenmemiş.');
   }
 
-  // 3. Medya Ekranı (GIF / Video)
+  // 3. Medya Ekranı (GIF / Local Video / YouTube)
   const imgEl = document.getElementById('flow-media-img');
+  const videoEl = document.getElementById('flow-media-video');
   const iframeEl = document.getElementById('flow-media-iframe');
   const fallbackEl = document.getElementById('flow-media-fallback');
   const fallbackWord = document.getElementById('flow-fallback-word');
@@ -1066,15 +1230,23 @@ function renderFlowStep() {
   if (current.hasMedia) {
     if (fallbackEl) fallbackEl.style.display = 'none';
     const ytUrl = current.wordItem.ytUrl;
-    const isImage = ytUrl.match(/\.(gif|png|jpe?g|webp)($|\?)/i) || ytUrl.includes('isaretce.com');
+    const localClip = parseLocalVideoClip(ytUrl);
+    const isImage = !localClip && (ytUrl.match(/\.(gif|png|jpe?g|webp)($|\?)/i) || ytUrl.includes('isaretce.com'));
 
-    if (isImage) {
+    if (localClip && videoEl) {
+      if (imgEl) { imgEl.src = ''; imgEl.style.display = 'none'; }
+      if (iframeEl) { iframeEl.src = ''; iframeEl.style.display = 'none'; }
+      videoEl.style.display = 'block';
+      playClipInVideoElement(videoEl, localClip, { muted: true, playbackRate: 1 });
+    } else if (isImage) {
+      stopClipInVideoElement(videoEl);
       if (iframeEl) { iframeEl.src = ''; iframeEl.style.display = 'none'; }
       if (imgEl) {
         imgEl.src = ytUrl;
         imgEl.style.display = 'block';
       }
     } else {
+      stopClipInVideoElement(videoEl);
       if (imgEl) { imgEl.src = ''; imgEl.style.display = 'none'; }
       const embedUrl = parseYouTubeUrl(ytUrl);
       if (embedUrl && iframeEl) {
@@ -1083,6 +1255,7 @@ function renderFlowStep() {
       }
     }
   } else {
+    stopClipInVideoElement(videoEl);
     if (imgEl) { imgEl.src = ''; imgEl.style.display = 'none'; }
     if (iframeEl) { iframeEl.src = ''; iframeEl.style.display = 'none'; }
     if (fallbackEl) {
@@ -2634,6 +2807,7 @@ function getWordGif(word) {
   if (!word) return null;
   const url = (word.gifUrl || word.ytUrl || word.mediaUrl || '').trim();
   if (!url) return null;
+  if (parseLocalVideoClip(url)) return url;
   const isImageOrGif = url.match(/\.(gif|png|jpe?g|webp)($|\?)/i) || 
                        url.includes('isaretce.com') ||
                        url.includes('giphy.com') ||
@@ -2758,10 +2932,21 @@ function loadCurrentGifSlide() {
   }
 
   const imgEl = document.getElementById('gif-slide-img');
+  const videoEl = document.getElementById('gif-slide-video');
   const fallbackEl = document.getElementById('gif-screen-fallback');
   const gifUrl = getWordGif(current);
+  const localClip = parseLocalVideoClip(gifUrl);
 
-  if (imgEl && gifUrl) {
+  if (localClip && videoEl) {
+    if (imgEl) {
+      imgEl.src = '';
+      imgEl.style.display = 'none';
+    }
+    if (fallbackEl) fallbackEl.style.display = 'none';
+    videoEl.style.display = 'block';
+    playClipInVideoElement(videoEl, localClip, { muted: true, playbackRate: 1 });
+  } else if (imgEl && gifUrl) {
+    stopClipInVideoElement(videoEl);
     imgEl.style.display = 'block';
     if (fallbackEl) fallbackEl.style.display = 'none';
     imgEl.src = gifUrl;
@@ -2769,6 +2954,8 @@ function loadCurrentGifSlide() {
       imgEl.style.display = 'none';
       if (fallbackEl) fallbackEl.style.display = 'block';
     };
+  } else {
+    stopClipInVideoElement(videoEl);
   }
 
   const wordEl = document.getElementById('gif-target-word');
@@ -2905,12 +3092,20 @@ function pauseGifSlide() {
   stopGifSlideTimer();
   gifSlideState.isPlaying = false;
   updateGifPlayPauseUI();
+  const videoEl = document.getElementById('gif-slide-video');
+  if (videoEl && !videoEl.paused) {
+    try { videoEl.pause(); } catch (e) {}
+  }
 }
 
 function resumeGifSlide() {
   gifSlideState.isPlaying = true;
   updateGifPlayPauseUI();
   startGifSlideTimer();
+  const videoEl = document.getElementById('gif-slide-video');
+  if (videoEl && videoEl.style.display !== 'none' && videoEl._clipData) {
+    videoEl.play().catch(() => {});
+  }
 }
 
 function toggleGifSlidePlayPause() {
@@ -3186,12 +3381,499 @@ function initMirrorMode() {
   document.getElementById('btn-gif-mirror-flip')?.addEventListener('click', toggleMirrorFlip);
 }
 
+// ==========================================================================
+// LOCAL VİDEO KONTROLLERİ & TOPLU VİDEO KESİT STÜDYOSU
+// ==========================================================================
+function initLocalVideoControls() {
+  const controlsBar = document.getElementById('local-video-controls');
+  const videoEl = document.getElementById('local-video-player');
+  const muteBtn = document.getElementById('btn-local-video-mute');
+  const replayBtn = document.getElementById('btn-local-video-replay');
+
+  if (!controlsBar || !videoEl) return;
+
+  controlsBar.querySelectorAll('[data-speed]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const speed = parseFloat(btn.getAttribute('data-speed')) || 1;
+      videoEl.playbackRate = speed;
+      controlsBar.querySelectorAll('[data-speed]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+  });
+
+  muteBtn?.addEventListener('click', () => {
+    videoEl.muted = !videoEl.muted;
+    muteBtn.textContent = videoEl.muted ? '🔇' : '🔊';
+  });
+
+  replayBtn?.addEventListener('click', () => {
+    const clip = videoEl._clipData;
+    videoEl.currentTime = clip ? (clip.start || 0) : 0;
+    videoEl.play().catch(() => {});
+  });
+}
+
+const studioState = {
+  videos: [],
+  selectedVideoUrl: '',
+  queue: [],
+  previewRange: null
+};
+
+function initClipStudio() {
+  const openBtn = document.getElementById('btn-open-clip-studio');
+  const modal = document.getElementById('clip-studio-modal');
+  const closeBtn = document.getElementById('close-clip-studio');
+  const videoSelect = document.getElementById('studio-video-select');
+  const refreshBtn = document.getElementById('btn-studio-refresh-videos');
+  const folderHint = document.getElementById('studio-folder-hint');
+  const videoEl = document.getElementById('studio-video-player');
+  const videoEmpty = document.getElementById('studio-video-empty');
+  const timeReadout = document.getElementById('studio-time-readout');
+  const playToggleBtn = document.getElementById('btn-studio-play-toggle');
+  const setStartBtn = document.getElementById('btn-studio-set-start');
+  const setEndBtn = document.getElementById('btn-studio-set-end');
+  const startInput = document.getElementById('studio-start-input');
+  const endInput = document.getElementById('studio-end-input');
+  const previewRangeBtn = document.getElementById('btn-studio-preview-range');
+  const catFilter = document.getElementById('studio-cat-filter');
+  const onlyEmptyCb = document.getElementById('studio-only-empty');
+  const remainingCountEl = document.getElementById('studio-remaining-count');
+  const wordSearch = document.getElementById('studio-word-search');
+  const wordSelect = document.getElementById('studio-word-select');
+  const addClipBtn = document.getElementById('btn-studio-add-clip');
+  const queueCountEl = document.getElementById('studio-queue-count');
+  const clearQueueBtn = document.getElementById('btn-studio-clear-queue');
+  const queueListEl = document.getElementById('studio-queue-list');
+  const saveAllBtn = document.getElementById('btn-studio-save-all');
+
+  if (!modal || !openBtn) return;
+
+  function roundTenth(val) {
+    return Math.round((Number(val) || 0) * 10) / 10;
+  }
+
+  function updateTimeReadout() {
+    if (!timeReadout || !videoEl) return;
+    const cur = videoEl.currentTime || 0;
+    const dur = Number.isFinite(videoEl.duration) ? videoEl.duration : 0;
+    timeReadout.textContent = `${formatClipTime(cur)} / ${formatClipTime(dur)}`;
+  }
+
+  function populateStudioCategories() {
+    if (!catFilter) return;
+    const prev = catFilter.value || 'all';
+    catFilter.innerHTML = `<option value="all">Tüm Kategoriler (${state.words.length})</option>` +
+      state.categories.map(c => {
+        const count = state.words.filter(w => w.category === c.id).length;
+        return `<option value="${c.id}">${escapeHtml(c.name)} (${count})</option>`;
+      }).join('');
+    if ([...catFilter.options].some(o => o.value === prev)) {
+      catFilter.value = prev;
+    }
+  }
+
+  function populateStudioWords() {
+    if (!wordSelect) return;
+    const selectedCat = catFilter?.value || 'all';
+    const onlyEmpty = onlyEmptyCb ? onlyEmptyCb.checked : true;
+    const q = (wordSearch?.value || '').trim().toLowerCase();
+    const queuedIds = new Set(studioState.queue.map(item => item.wordId));
+
+    const inCat = selectedCat === 'all'
+      ? state.words
+      : state.words.filter(w => w.category === selectedCat);
+
+    const remainingInCat = inCat.filter(w => !w.ytUrl && !queuedIds.has(w.id)).length;
+    if (remainingCountEl) remainingCountEl.textContent = String(remainingInCat);
+
+    let list = inCat;
+    if (onlyEmpty) {
+      list = list.filter(w => !w.ytUrl && !queuedIds.has(w.id));
+    }
+    if (q) {
+      list = list.filter(w => w.word.toLowerCase().includes(q));
+    }
+
+    const prevVal = wordSelect.value;
+    if (list.length === 0) {
+      wordSelect.innerHTML = `<option value="">Eşleşen kelime yok</option>`;
+      return;
+    }
+
+    wordSelect.innerHTML = list.map(w => {
+      const hasClipMark = (w.ytUrl || queuedIds.has(w.id)) ? ' ✓' : '';
+      return `<option value="${w.id}">${escapeHtml(w.word)}${hasClipMark}</option>`;
+    }).join('');
+
+    if (prevVal && list.some(w => w.id === prevVal)) {
+      wordSelect.value = prevVal;
+    } else {
+      wordSelect.value = list[0].id;
+    }
+  }
+
+  function loadSelectedVideo(url) {
+    studioState.selectedVideoUrl = url || '';
+    studioState.previewRange = null;
+    if (!videoEl || !videoEmpty) return;
+
+    if (!url) {
+      videoEl.pause();
+      videoEl.removeAttribute('src');
+      videoEl.style.display = 'none';
+      videoEmpty.style.display = 'block';
+      updateTimeReadout();
+      return;
+    }
+
+    videoEmpty.style.display = 'none';
+    videoEl.style.display = 'block';
+    videoEl.src = url;
+    videoEl.load();
+    if (startInput) startInput.value = '0';
+    if (endInput) endInput.value = '';
+  }
+
+  async function fetchLocalVideos(showNotification = false) {
+    if (!videoSelect) return;
+    try {
+      const res = await fetch('/api/local-videos', { cache: 'no-store' });
+      const data = await res.json();
+      const videos = Array.isArray(data.videos) ? data.videos : [];
+      studioState.videos = videos;
+
+      if (videos.length === 0) {
+        videoSelect.innerHTML = `<option value="">public/videos/ klasöründe henüz video yok</option>`;
+        if (folderHint) {
+          folderHint.innerHTML = `Henüz video bulunamadı. Videonu <code>public/videos/</code> klasörüne kopyalayıp <b>🔄 Klasörü Yenile</b> butonuna bas.`;
+        }
+        loadSelectedVideo('');
+        if (showNotification) showToast('public/videos/ klasöründe video bulunamadı.');
+        return;
+      }
+
+      const prevUrl = studioState.selectedVideoUrl;
+      videoSelect.innerHTML = videos.map(v =>
+        `<option value="${escapeHtml(v.url)}">🎬 ${escapeHtml(v.name)} (${v.sizeMB} MB)</option>`
+      ).join('');
+
+      const nextUrl = videos.some(v => v.url === prevUrl) ? prevUrl : videos[0].url;
+      videoSelect.value = nextUrl;
+      if (nextUrl !== prevUrl || !videoEl?.getAttribute('src')) {
+        loadSelectedVideo(nextUrl);
+      }
+
+      if (folderHint) {
+        folderHint.innerHTML = `✅ <code>public/videos/</code> klasöründe <b>${videos.length} video</b> bulundu. Supabase'e video değil sadece saniye aralığı kaydedilir.`;
+      }
+      if (showNotification) showToast(`✓ ${videos.length} local video listelendi.`);
+    } catch (err) {
+      console.error('Local video listeleme hatası:', err);
+      videoSelect.innerHTML = `<option value="">Video listesi alınamadı (dev sunucusu gerekli)</option>`;
+    }
+  }
+
+  function renderStudioQueue() {
+    if (!queueListEl || !queueCountEl || !saveAllBtn) return;
+    const count = studioState.queue.length;
+    queueCountEl.textContent = String(count);
+    saveAllBtn.disabled = count === 0;
+    saveAllBtn.textContent = `💾 Hepsini Supabase'e Kaydet (${count})`;
+    if (clearQueueBtn) clearQueueBtn.style.display = count > 0 ? 'inline-block' : 'none';
+
+    if (count === 0) {
+      queueListEl.innerHTML = `<div class="studio-queue-empty">Henüz kesit eklenmedi. Başlangıç–bitiş seçip kelimeyi ekle.</div>`;
+      return;
+    }
+
+    queueListEl.innerHTML = studioState.queue.map((item, idx) => `
+      <div class="studio-queue-item">
+        <div class="studio-queue-item-info">
+          <span class="studio-queue-item-word">${idx + 1}. ${escapeHtml(item.wordName)}</span>
+          <span class="studio-queue-item-meta">${formatClipTime(item.start)} – ${formatClipTime(item.end)} (${roundTenth(item.end - item.start)} sn)</span>
+        </div>
+        <div class="studio-queue-item-btns">
+          <button type="button" class="btn-studio-mini" data-queue-preview="${item.wordId}" title="Önizle">▶</button>
+          <button type="button" class="btn-studio-mini" data-queue-remove="${item.wordId}" title="Kuyruktan Çıkar">✕</button>
+        </div>
+      </div>
+    `).join('');
+
+    queueListEl.querySelectorAll('[data-queue-preview]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const wId = btn.getAttribute('data-queue-preview');
+        const entry = studioState.queue.find(q => q.wordId === wId);
+        if (!entry || !videoEl) return;
+        if (studioState.selectedVideoUrl !== entry.videoUrl) {
+          videoSelect.value = entry.videoUrl;
+          loadSelectedVideo(entry.videoUrl);
+        }
+        studioState.previewRange = { start: entry.start, end: entry.end };
+        videoEl.currentTime = entry.start;
+        videoEl.play().catch(() => {});
+      });
+    });
+
+    queueListEl.querySelectorAll('[data-queue-remove]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const wId = btn.getAttribute('data-queue-remove');
+        studioState.queue = studioState.queue.filter(q => q.wordId !== wId);
+        renderStudioQueue();
+        populateStudioWords();
+      });
+    });
+  }
+
+  function startPreviewCurrentRange() {
+    if (!videoEl || !studioState.selectedVideoUrl) return;
+    const start = roundTenth(startInput?.value);
+    const end = roundTenth(endInput?.value);
+    if (!end || end <= start) {
+      showToast('Önce geçerli bir Başlangıç ve Bitiş saniyesi belirle.');
+      return;
+    }
+    studioState.previewRange = { start, end };
+    videoEl.currentTime = start;
+    videoEl.play().catch(() => {});
+    showToast(`▶ Döngü önizleme: ${formatClipTime(start)} – ${formatClipTime(end)}`);
+  }
+
+  function addCurrentClipToQueue() {
+    if (!studioState.selectedVideoUrl) {
+      showToast('Önce bir local video seç.');
+      return;
+    }
+    const wordId = wordSelect?.value;
+    const wordObj = state.words.find(w => w.id === wordId);
+    if (!wordObj) {
+      showToast('Eşleştirilecek kelime seç.');
+      return;
+    }
+    const start = roundTenth(startInput?.value);
+    const end = roundTenth(endInput?.value);
+    if (Number.isNaN(start) || Number.isNaN(end) || end <= start) {
+      showToast('Bitiş saniyesi başlangıçtan büyük olmalı.');
+      return;
+    }
+
+    const clipUrl = `${studioState.selectedVideoUrl}#t=${start},${end}`;
+    const existingIdx = studioState.queue.findIndex(q => q.wordId === wordObj.id);
+    const entry = {
+      wordId: wordObj.id,
+      wordName: wordObj.word,
+      videoUrl: studioState.selectedVideoUrl,
+      start,
+      end,
+      clipUrl
+    };
+    if (existingIdx >= 0) {
+      studioState.queue[existingIdx] = entry;
+    } else {
+      studioState.queue.push(entry);
+    }
+
+    // Bir sonraki kelime için başlangıcı otomatik bitişe al
+    studioState.previewRange = null;
+    if (startInput) startInput.value = String(end);
+    if (endInput) endInput.value = '';
+    if (wordSearch) wordSearch.value = '';
+
+    renderStudioQueue();
+    populateStudioWords();
+    showToast(`✂️ "${wordObj.word}" kuyruğa eklendi (${formatClipTime(start)} – ${formatClipTime(end)})`);
+  }
+
+  async function saveQueueToSupabase() {
+    if (studioState.queue.length === 0) return;
+    saveAllBtn.disabled = true;
+    saveAllBtn.textContent = '⏳ Supabase\'e kaydediliyor...';
+
+    const itemsToSave = [...studioState.queue];
+    let errorCount = 0;
+
+    try {
+      const results = await Promise.all(
+        itemsToSave.map(item =>
+          supabase
+            .from('words')
+            .update({ yt_url: item.clipUrl })
+            .eq('id', item.wordId)
+        )
+      );
+
+      results.forEach((res, idx) => {
+        if (res.error) {
+          errorCount++;
+          console.error('Kesit kaydetme hatası:', itemsToSave[idx].wordName, res.error);
+        } else {
+          const w = state.words.find(word => word.id === itemsToSave[idx].wordId);
+          if (w) w.ytUrl = itemsToSave[idx].clipUrl;
+        }
+      });
+
+      const savedCount = itemsToSave.length - errorCount;
+      if (savedCount > 0) {
+        studioState.queue = errorCount > 0
+          ? itemsToSave.filter((_, idx) => !!results[idx].error)
+          : [];
+        saveState();
+        renderWordsList();
+        renderGifCategoryChips();
+        buildGifSlidePool(false);
+        loadRandomFlashcard();
+        populateStudioWords();
+        renderStudioQueue();
+        showToast(
+          errorCount === 0
+            ? `✅ ${savedCount} kelimenin video kesiti Supabase'e kaydedildi!`
+            : `⚠️ ${savedCount} kesit kaydedildi, ${errorCount} tanesinde hata oluştu.`
+        );
+      } else {
+        showToast('❌ Kaydetme sırasında hata oluştu. Konsolu kontrol et.');
+        renderStudioQueue();
+      }
+    } catch (err) {
+      console.error('Toplu kaydetme hatası:', err);
+      showToast('❌ Bağlantı hatası: Kesitler kaydedilemedi.');
+      renderStudioQueue();
+    }
+  }
+
+  function openStudio() {
+    populateStudioCategories();
+    populateStudioWords();
+    renderStudioQueue();
+    modal.classList.add('active');
+    fetchLocalVideos(false);
+  }
+
+  function closeStudio() {
+    modal.classList.remove('active');
+    studioState.previewRange = null;
+    if (videoEl) {
+      try { videoEl.pause(); } catch (e) {}
+    }
+  }
+
+  openBtn.addEventListener('click', openStudio);
+  closeBtn?.addEventListener('click', closeStudio);
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) closeStudio();
+  });
+
+  refreshBtn?.addEventListener('click', () => fetchLocalVideos(true));
+  videoSelect?.addEventListener('change', () => loadSelectedVideo(videoSelect.value));
+
+  videoEl?.addEventListener('loadedmetadata', updateTimeReadout);
+  videoEl?.addEventListener('timeupdate', () => {
+    updateTimeReadout();
+    if (studioState.previewRange) {
+      const { start, end } = studioState.previewRange;
+      if (videoEl.currentTime >= end) {
+        videoEl.currentTime = start;
+      }
+    }
+  });
+
+  playToggleBtn?.addEventListener('click', () => {
+    if (!videoEl || !studioState.selectedVideoUrl) return;
+    studioState.previewRange = null;
+    if (videoEl.paused) videoEl.play().catch(() => {});
+    else videoEl.pause();
+  });
+
+  modal.querySelectorAll('[data-studio-seek]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (!videoEl || !studioState.selectedVideoUrl) return;
+      studioState.previewRange = null;
+      const delta = parseFloat(btn.getAttribute('data-studio-seek')) || 0;
+      const dur = Number.isFinite(videoEl.duration) ? videoEl.duration : 99999;
+      videoEl.currentTime = Math.min(dur, Math.max(0, (videoEl.currentTime || 0) + delta));
+      updateTimeReadout();
+    });
+  });
+
+  modal.querySelectorAll('[data-studio-speed]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (!videoEl) return;
+      const speed = parseFloat(btn.getAttribute('data-studio-speed')) || 1;
+      videoEl.playbackRate = speed;
+      modal.querySelectorAll('[data-studio-speed]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+  });
+
+  setStartBtn?.addEventListener('click', () => {
+    if (!videoEl || !studioState.selectedVideoUrl) return;
+    const t = roundTenth(videoEl.currentTime);
+    if (startInput) startInput.value = String(t);
+    studioState.previewRange = null;
+  });
+
+  setEndBtn?.addEventListener('click', () => {
+    if (!videoEl || !studioState.selectedVideoUrl) return;
+    const t = roundTenth(videoEl.currentTime);
+    if (endInput) endInput.value = String(t);
+    studioState.previewRange = null;
+    videoEl.pause();
+  });
+
+  previewRangeBtn?.addEventListener('click', startPreviewCurrentRange);
+  catFilter?.addEventListener('change', populateStudioWords);
+  onlyEmptyCb?.addEventListener('change', populateStudioWords);
+  wordSearch?.addEventListener('input', populateStudioWords);
+  addClipBtn?.addEventListener('click', addCurrentClipToQueue);
+  clearQueueBtn?.addEventListener('click', () => {
+    studioState.queue = [];
+    renderStudioQueue();
+    populateStudioWords();
+  });
+  saveAllBtn?.addEventListener('click', saveQueueToSupabase);
+
+  // Stüdyo Açıkken Klavye Kısayolları (Space, A/S, P, Sol/Sağ Ok)
+  document.addEventListener('keydown', (e) => {
+    if (!modal.classList.contains('active')) return;
+    const tag = (document.activeElement?.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+
+    if (e.code === 'Space') {
+      e.preventDefault();
+      playToggleBtn?.click();
+    } else if (e.key === 'a' || e.key === 'A' || e.key === '[') {
+      e.preventDefault();
+      setStartBtn?.click();
+    } else if (e.key === 's' || e.key === 'S' || e.key === ']') {
+      e.preventDefault();
+      setEndBtn?.click();
+    } else if (e.key === 'p' || e.key === 'P') {
+      e.preventDefault();
+      startPreviewCurrentRange();
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      if (videoEl && studioState.selectedVideoUrl) {
+        studioState.previewRange = null;
+        videoEl.currentTime = Math.max(0, (videoEl.currentTime || 0) - 0.5);
+      }
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      if (videoEl && studioState.selectedVideoUrl) {
+        studioState.previewRange = null;
+        const dur = Number.isFinite(videoEl.duration) ? videoEl.duration : 99999;
+        videoEl.currentTime = Math.min(dur, (videoEl.currentTime || 0) + 0.5);
+      }
+    }
+  });
+}
+
 async function startApp() {
   initThemeToggle();
   initNavigationTabs();
   initSearchAndFilters();
   initModals();
   initMirrorMode();
+  initLocalVideoControls();
+  initClipStudio();
 
   // 1. Önce anında yerel verileri ekrana çiz (0 milisaniye gecikme)
   loadInitialCache();
